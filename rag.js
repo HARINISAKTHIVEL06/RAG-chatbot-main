@@ -4,6 +4,9 @@ import { chunkText } from "./chunker.js";
 import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
 
+const OLLAMA_URL = process.env.OLLAMA_URL || "http://localhost:11434";
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "phi3";
+
 export async function indexDocument(text) {
   const collection = await getCollection();
   const chunks = chunkText(text);
@@ -32,8 +35,8 @@ export async function askQuestion(question) {
 
   const context = results.documents[0].join("\n");
 
-  const response = await axios.post("http://localhost:11434/api/generate", {
-    model: "phi3",
+  const response = await axios.post(`${OLLAMA_URL}/api/generate`, {
+    model: OLLAMA_MODEL,
     prompt: `
 You are a strict question-answering system.
 
