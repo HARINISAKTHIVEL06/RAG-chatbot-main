@@ -4,8 +4,8 @@ import { chunkText } from "./chunker.js";
 import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
 
-const OLLAMA_URL = process.env.OLLAMA_URL || "http://localhost:11434";
-const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "phi3";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 
 export async function indexDocument(text) {
   const collection = await getCollection();
@@ -21,10 +21,14 @@ export async function indexDocument(text) {
     });
   }
 
-  console.log("Document indexed.");
+  console.log(`Indexed ${chunks.length} chunk(s).`);
 }
 
 export async function askQuestion(question) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY is not set in environment variables.");
+  }
+
   const collection = await getCollection();
   const queryEmbedding = await generateEmbedding(question);
 
@@ -33,11 +37,14 @@ export async function askQuestion(question) {
     nResults: 3,
   });
 
-  const context = results.documents[0].join("\n");
+  const docs = results.documents[0];
+  if (!docs || docs.length === 0) {
+    return "I don't know based on the provided context. (No documents indexed yet.)";
+  }
 
-  const response = await axios.post(`${OLLAMA_URL}/api/generate`, {
-    model: OLLAMA_MODEL,
-    prompt: `
+  const context = docs.join("\n\n");
+
+  const prompt = `
 You are a strict question-answering system.
 
 You must ONLY answer using the information provided in the CONTEXT section below.
@@ -56,9 +63,21 @@ QUESTION:
 ${question}
 
 ANSWER:
-`,
-    stream: false,
+`;
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+
+  const response = await axios.post(url, {
+    contents: [
+      {
+        parts: [{ text: prompt }],
+      },
+    ],
   });
 
-  return response.data.response;
+  const answer =
+    response.data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+    "No response generated.";
+
+  return answer.trim();
 }
